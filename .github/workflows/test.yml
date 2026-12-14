@@ -26,6 +26,8 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+      - name: vendor/ の検査（package-lock.json の版の配布物と integrity が合っているか）
+        run: node tests/sync-vendor.mjs --check
       - name: Lint（ESLint）
         run: npx eslint .
       - name: 型チェック（tsc。画面と SW。出力はしない）

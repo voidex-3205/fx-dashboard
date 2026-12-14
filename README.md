@@ -22,7 +22,7 @@
 |---|---|---|
 | レート | [Frankfurter API](https://frankfurter.dev/) | 欧州中央銀行（ECB）の参照レート。営業日の 16:00（中央ヨーロッパ時間）ごろに 1 日 1 回更新（[ECB](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)） |
 | ニュース | Bing ニュース → Google ニュース → Yahoo!ニュース（経済）の RSS | [rss2json](https://rss2json.com/) 経由で取得。3 つとも rss2json を通すので、rss2json が止まると全部取れなくなる（そのときは保存済みの記事を表示し、3 つのサイトの検索結果へのリンクも出す。保存済みの記事がなければリンクだけ）。2026-12 時点で試した公開の CORS プロキシ（allorigins・codetabs・corsproxy.io）は使えなかったため、切り替え先はない |
-| チャート描画 | Chart.js 4.4.1、chartjs-plugin-zoom 2.2.0、hammerjs 2.0.8 | `vendor/` に同梱（jsDelivr の配布物そのまま）。SRI（integrity）付きで読み込む |
+| チャート描画 | Chart.js 4.6.3、chartjs-plugin-zoom 3.0.2 | `vendor/` に同梱（npm の配布物そのまま。版は `package.json`）。SRI（integrity）付きで読み込む。zoom 3 からパン・ピンチはブラウザの Pointer Events で動くので、hammerjs は使わない |
 
 ## ファイル構成
 
@@ -32,7 +32,7 @@ fx-dashboard.css           スタイル
 fx-dashboard.webmanifest   PWA の設定
 fx-sw.js                   Service Worker（キャッシュ・オフライン・通知クリック）
 fx-icons/                  アイコン
-vendor/                    同梱ライブラリ（Chart.js・hammerjs・chartjs-plugin-zoom）
+vendor/                    同梱ライブラリ（Chart.js・chartjs-plugin-zoom。npm run vendor で node_modules からコピー）
 index.html                 fx-dashboard.html へ転送
 js/                        JavaScript（ES モジュール）
   theme-boot.js            描画前にテーマを決める（head で同期読み込み。モジュールではない）
@@ -115,6 +115,7 @@ Node.js などは不要。上と同じように http で配信し、ブラウザ
   - `e2e-fixtures.mjs` … 共通の準備（固定データ・`open()`・API の置き換えとコンソールエラーの確認をする `useMockApis()`）。各 spec の先頭で `useMockApis()` を呼ぶ
 - `tests/run-local.ps1` … 下記の CI と同じテストを手元で一度に実行する（Windows の PowerShell）
 - `tests/check-sw.py` … `fx-sw.js` の `SHELL` の漏れ、`VERSION` の上げ忘れ、同梱ライブラリの `integrity` のずれを調べる（Python 3 の標準ライブラリだけで動く）
+- `tests/sync-vendor.mjs` … `vendor/` のライブラリを `package-lock.json` の版にそろえる。`npm run vendor` で node_modules からコピーして `integrity` を書き換え、`npm run test:vendor`（`--check`）で中身と `integrity` が合っているか、使わないファイルが残っていないかを調べる
 
 `tests/` は Service Worker の対象外なので、常に最新のファイルで実行される。
 
@@ -123,6 +124,7 @@ Node.js などは不要。上と同じように http で配信し、ブラウザ
 push と pull request のたびに GitHub Actions（`.github/workflows/test.yml`）が次を実行する。どれかが失敗するとジョブが失敗する。結果は上のバッジと GitHub の Actions タブで確認できる。
 
 1. `tests/check-sw.py`：push なら直前の commit、pull request なら基準のブランチと比べて、画面のファイルが変わったのに `VERSION` が同じなら失敗する。`js/` のファイルが `SHELL` から漏れていても失敗する。
+   `tests/sync-vendor.mjs --check`：`vendor/` が `package-lock.json` の版の配布物と違うか、`integrity` が合わなければ失敗する。
 2. Lint：`npx eslint .`（設定は `eslint.config.mjs`。未定義の変数・使っていない変数・import 漏れなど）。
    型チェック：`npx tsc -p .`（画面。設定は `tsconfig.json`。`js/` のすべて）と `npx tsc -p tsconfig.sw.json`（`fx-sw.js`）。`npm run typecheck` で 2 つを実行する。JSDoc の型注釈で検査し、出力はしないので、画面はビルド不要のまま。`strict` のうち有効なのは `strictNullChecks` と `noImplicitAny`（暗黙の any の禁止）。型が決まらない外部の値（JSON・Chart.js など）は `any` と明示する。共通のデータの型は `types/models.d.ts` にあり、`/** @param {FxAlert} a */` のように使う。DOM の要素の型は `/** @type {HTMLInputElement} */ (式)` の形で付ける。`$()` は any を返す。
 3. 単体テスト：Ubuntu 上で `python3 -m http.server` を起動し、Playwright のヘッドレス Chromium で `tests/index.html` を開いて、`tests/run-headless.mjs` が結果を判定する（失敗したテストかコンソールエラーがあれば失敗）。
@@ -151,7 +153,7 @@ Service Worker は画面のファイルを **版（`fx-sw.js` の `VERSION`）�
 
 1. HTML・CSS・`js/` のどれかを変えたら、`fx-sw.js` の `VERSION` を上げる（例: `v10` → `v11`）。**上げないと利用者に届かない。**
 2. `js/` にファイルを足したり消したりしたら、`fx-sw.js` の `SHELL` の一覧も合わせる（漏れるとオフラインで動かない）。
-3. ライブラリのバージョンを変えたら、`vendor/` のファイルを差し替え、`fx-dashboard.html` の `integrity` と `fx-sw.js` の `LIBS` も更新する。`vendor/` は改行を変換しない設定（`.gitattributes`）にしてある（変換されるとハッシュが合わなくなる）。
+3. ライブラリのバージョンを変えるときは、`npm install -D -E chart.js@<版> chartjs-plugin-zoom@<版>`（Dependabot の PR ならそのブランチで `npm ci`）のあと `npm run vendor` を実行する。`vendor/` のファイルと `fx-dashboard.html` の `integrity` が差し替わる。ライブラリを足したり消したりするときは、`tests/sync-vendor.mjs` の `LIBS` と `fx-sw.js` の `LIBS`、HTML の `<script>` も合わせる。`vendor/` は改行を変換しない設定（`.gitattributes`）にしてある（変換されるとハッシュが合わなくなる）。
 4. 通信先や読み込み元を増やしたら、`fx-dashboard.html` の Content-Security-Policy（`<meta>`）にも足す。インラインの `<script>` と `style="…"` 属性は CSP で止まるので使わない（色などは JS で `element.style` に入れる）。
 
 1 と 2 の漏れ、3 の `integrity` のずれは CI（`tests/check-sw.py`）が検出する。push の前に手元で `python tests/check-sw.py HEAD` を実行しても確かめられる。
@@ -164,7 +166,7 @@ Service Worker は画面のファイルを **版（`fx-sw.js` の `VERSION`）�
 
 - GitHub Actions（`actions/checkout` など）と npm（`package.json` の ESLint・`@eslint/js`・`globals`・TypeScript・Playwright・`@axe-core/playwright`）は、Dependabot（`.github/dependabot.yml`）が毎週確かめ、新しい版があれば pull request を作る。CI が通ればマージする。
 - `playwright` と `@playwright/test` は同じ版にそろえる（Dependabot は 1 つの pull request にまとめる）。手で上げるときは `npm install -D -E playwright@<版> @playwright/test@<版>` で、`package-lock.json` も一緒にコミットする。
-- `vendor/` のライブラリは「公開（更新）するとき」の 3 の手順で差し替える。
+- `vendor/` のライブラリ（`chart.js`・`chartjs-plugin-zoom`）も Dependabot が 1 つの pull request にまとめて上げる。ただし `package.json` しか変わらないので、CI の `vendor/` の検査で落ちる。そのブランチで「公開（更新）するとき」の 3 の手順を行い、`fx-sw.js` の `VERSION` を上げてコミットする。
 
 ## 設定の保存
 

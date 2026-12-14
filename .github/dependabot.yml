@@ -1,6 +1,7 @@
 # 依存の新しい版を毎週確かめ、あれば pull request を作る。
 # ・GitHub Actions（actions/checkout など）
-# ・npm（package.json の ESLint・Playwright など。テストと Lint の道具だけ）
+# ・npm（package.json の ESLint・Playwright などの道具と、vendor/ に同梱する Chart.js・chartjs-plugin-zoom）
+#   Chart.js の PR は CI の vendor/ の検査で落ちる。そのブランチで npm ci → npm run vendor → VERSION を上げてコミットする
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -15,3 +16,6 @@ updates:
       # playwright と @playwright/test は同じ版にそろえる必要があるので、1 つの pull request にまとめる
       playwright:
         patterns: ['playwright', '@playwright/test']
+      # vendor/ の差し替えを 1 回で済ませるため、Chart.js とプラグインも 1 つの pull request にまとめる
+      chartjs:
+        patterns: ['chart.js', 'chartjs-plugin-zoom']

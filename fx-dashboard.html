@@ -17,12 +17,11 @@
 <meta name="apple-mobile-web-app-title" content="為替">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script src="js/theme-boot.js"></script>
-<!-- vendor/ に同梱したライブラリ（Chart.js 4.4.1・hammerjs 2.0.8・chartjs-plugin-zoom 2.2.0。jsDelivr の配布物そのまま）
-     integrity: 中身が変わったら実行しない（バージョンを上げるときはファイルとハッシュを差し替える）
+<!-- vendor/ に同梱したライブラリ（Chart.js・chartjs-plugin-zoom。版は package.json、npm の配布物そのまま）
+     integrity: 中身が変わったら実行しない（ファイルとハッシュは npm run vendor で差し替える）
      defer: 表示を止めずに読み込む。defer とモジュール（js/main.js）は書いた順に実行されるので、main.js より前に読み込みが終わる -->
-<script defer src="vendor/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4"></script>
-<script defer src="vendor/hammer.min.js" integrity="sha384-Cs3dgUx6+jDxxuqHvVH8Onpyj2LF1gKZurLDlhqzuJmUqVYMJ0THTWpxK5Z086Zm"></script>
-<script defer src="vendor/chartjs-plugin-zoom.min.js" integrity="sha384-dwwI6ICEN/0ZQlS5owhUa/6ZzvwUPmjH45bFVCAcjgjTulbHJvlE+TGU3g1k0N3R"></script>
+<script defer src="vendor/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE"></script>
+<script defer src="vendor/chartjs-plugin-zoom.min.js" integrity="sha384-2Sy2OtYjj5HL+3RIPPXqceG6z7wB+96eO7Ud1ZMQiOBCNzt/WSq6zNPfwQWdtrVY"></script>
 <link rel="stylesheet" href="fx-dashboard.css">
 </head>
 <body>

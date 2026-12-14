@@ -1,10 +1,12 @@
 {
   "name": "fx-dashboard",
   "private": true,
-  "description": "為替ダッシュボード（PWA）。ここに書くのはテスト・Lint・型チェックの道具だけで、画面はビルド不要",
+  "description": "為替ダッシュボード（PWA）。ここに書くのはテスト・Lint・型チェックの道具と、vendor/ に同梱するライブラリの版だけで、画面はビルド不要",
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc -p . && tsc -p tsconfig.sw.json",
+    "vendor": "node tests/sync-vendor.mjs",
+    "test:vendor": "node tests/sync-vendor.mjs --check",
     "test:sw": "python tests/check-sw.py HEAD",
     "test:e2e": "playwright test"
   },
@@ -12,6 +14,8 @@
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
+    "chart.js": "4.6.3",
+    "chartjs-plugin-zoom": "3.0.2",
     "eslint": "10.16.0",
     "globals": "17.15.0",
     "playwright": "1.65.2",

@@ -16,7 +16,7 @@ foreach ($cmd in 'python', 'node') {
 
 # 入っている版が package-lock.json と違えば npm ci を促す（CI と結果が変わりうるため）
 $lock = Get-Content package-lock.json -Raw
-foreach ($name in 'eslint', 'typescript', '@playwright/test', 'playwright') {
+foreach ($name in 'eslint', 'typescript', '@playwright/test', 'playwright', 'chart.js', 'chartjs-plugin-zoom') {
   $pkg = "node_modules/$name/package.json"
   $want = [regex]::Match($lock, "`"node_modules/$([regex]::Escape($name))`":\s*\{\s*`"version`":\s*`"([^`"]+)`"").Groups[1].Value
   if (-not (Test-Path $pkg)) { Stop-Run "$name がありません。次を実行してください:`n  npm ci`n  npx playwright install chromium" }
@@ -39,6 +39,7 @@ try {
 
   $steps = @(
     @{ name = 'SW の検査（直前の commit と比較）'; exe = 'python'; args = @('tests/check-sw.py', 'HEAD') },
+    @{ name = 'vendor/ の検査（package-lock.json の版と比較）'; exe = 'node'; args = @('tests/sync-vendor.mjs', '--check') },
     @{ name = 'Lint（ESLint）'; exe = 'npx'; args = @('--no-install', 'eslint', '.') },
     @{ name = '型チェック（tsc・画面）'; exe = 'npx'; args = @('--no-install', 'tsc', '-p', '.') },
     @{ name = '型チェック（tsc・SW）'; exe = 'npx'; args = @('--no-install', 'tsc', '-p', 'tsconfig.sw.json') },
