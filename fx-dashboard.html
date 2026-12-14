@@ -22,6 +22,33 @@
      defer: 表示を止めずに読み込む。defer とモジュール（js/main.js）は書いた順に実行されるので、main.js より前に読み込みが終わる -->
 <script defer src="vendor/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE"></script>
 <script defer src="vendor/chartjs-plugin-zoom.min.js" integrity="sha384-2Sy2OtYjj5HL+3RIPPXqceG6z7wB+96eO7Ud1ZMQiOBCNzt/WSq6zNPfwQWdtrVY"></script>
+<!-- 画面のモジュール（js/main.js からたどれるものすべて）を並行して先読みする。
+     書かないと main.js → util.js → alert-core.js と import を 1 段ずつたどるので、レートの取得が始まるのが遅れる。
+     モジュールを足したり消したりしたら、ここも合わせる（tests/check-sw.py で確かめる） -->
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/util.js">
+<link rel="modulepreload" href="js/alert-core.js">
+<link rel="modulepreload" href="js/config.js">
+<link rel="modulepreload" href="js/state.js">
+<link rel="modulepreload" href="js/pairs.js">
+<link rel="modulepreload" href="js/alert-hits.js">
+<link rel="modulepreload" href="js/alert-rules.js">
+<link rel="modulepreload" href="js/alerts.js">
+<link rel="modulepreload" href="js/bg-sync.js">
+<link rel="modulepreload" href="js/chart.js">
+<link rel="modulepreload" href="js/chart-table.js">
+<link rel="modulepreload" href="js/compare-picks.js">
+<link rel="modulepreload" href="js/converter.js">
+<link rel="modulepreload" href="js/hash.js">
+<link rel="modulepreload" href="js/indicators.js">
+<link rel="modulepreload" href="js/news.js">
+<link rel="modulepreload" href="js/news-utils.js">
+<link rel="modulepreload" href="js/pwa.js">
+<link rel="modulepreload" href="js/rates.js">
+<link rel="modulepreload" href="js/schedule.js">
+<link rel="modulepreload" href="js/settings.js">
+<link rel="modulepreload" href="js/validate.js">
+<link rel="modulepreload" href="js/watch.js">
 <link rel="stylesheet" href="fx-dashboard.css">
 </head>
 <body>

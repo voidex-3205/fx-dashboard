@@ -116,7 +116,7 @@ Node.js などは不要。上と同じように http で配信し、ブラウザ
     - 画面読み上げソフトでの実際の聞こえ方は自動では確かめられないので、`docs/screen-reader-check.md` の手順で人が NVDA で確かめる。画面やラベルを変えたら、その手順書も合わせて直す
   - `e2e-fixtures.mjs` … 共通の準備（固定データ・`open()`・API の置き換えとコンソールエラーの確認をする `useMockApis()`）。各 spec の先頭で `useMockApis()` を呼ぶ
 - `tests/run-local.ps1` … 下記の CI と同じテストを手元で一度に実行する（Windows の PowerShell）
-- `tests/check-sw.py` … `fx-sw.js` の `SHELL` の漏れ、`VERSION` の上げ忘れ、同梱ライブラリの `integrity` のずれを調べる（Python 3 の標準ライブラリだけで動く）
+- `tests/check-sw.py` … `fx-sw.js` の `SHELL` の漏れ、`VERSION` の上げ忘れ、同梱ライブラリの `integrity` のずれ、`fx-dashboard.html` の `modulepreload` と `js/main.js` からたどれるモジュールのずれを調べる（Python 3 の標準ライブラリだけで動く）
 - `tests/sync-vendor.mjs` … `vendor/` のライブラリを `package-lock.json` の版にそろえる。`npm run vendor` で node_modules からコピーして `integrity` を書き換え、`npm run test:vendor`（`--check`）で中身と `integrity` が合っているか、使わないファイルが残っていないかを調べる
 
 `tests/` は Service Worker の対象外なので、常に最新のファイルで実行される。
@@ -154,7 +154,7 @@ E2E テストだけなら `npx playwright test` でもよい（静的サーバ�
 Service Worker は画面のファイルを **版（`fx-sw.js` の `VERSION`）ごとにまとめてキャッシュ** し、同じ版の間はキャッシュだけを返す（1 ファイルずつ入れ替えると新旧のモジュールが混ざって動かなくなるため）。
 
 1. HTML・CSS・`js/` のどれかを変えたら、`fx-sw.js` の `VERSION` を上げる（例: `v10` → `v11`）。**上げないと利用者に届かない。**
-2. `js/` にファイルを足したり消したりしたら、`fx-sw.js` の `SHELL` の一覧も合わせる（漏れるとオフラインで動かない）。
+2. `js/` にファイルを足したり消したりしたら、`fx-sw.js` の `SHELL` の一覧も合わせる（漏れるとオフラインで動かない）。画面のモジュールなら `fx-dashboard.html` の `<link rel="modulepreload">` も合わせる（import を 1 段ずつたどらず、並行して読み込むため）。
 3. ライブラリのバージョンを変えるときは、`npm install -D -E chart.js@<版> chartjs-plugin-zoom@<版>`（Dependabot の PR ならそのブランチで `npm ci`）のあと `npm run vendor` を実行する。`vendor/` のファイルと `fx-dashboard.html` の `integrity` が差し替わる。ライブラリを足したり消したりするときは、`tests/sync-vendor.mjs` の `LIBS` と `fx-sw.js` の `LIBS`、HTML の `<script>` も合わせる。`vendor/` は改行を変換しない設定（`.gitattributes`）にしてある（変換されるとハッシュが合わなくなる）。
 4. 通信先や読み込み元を増やしたら、`fx-dashboard.html` の Content-Security-Policy（`<meta>`）にも足す。インラインの `<script>` と `style="…"` 属性は CSP で止まるので使わない（色などは JS で `element.style` に入れる）。
 

@@ -9,6 +9,8 @@
   2. SHELL に書いたローカルのファイルが実在するか（無いと install が失敗する）
   3. fx-dashboard.html の integrity が、同梱したファイルの中身と一致するか（ずれると読み込まれない）
   4. 基準の commit から SHELL のファイルが変わったのに VERSION が同じでないか（同じだと利用者に届かない）
+  5. fx-dashboard.html の modulepreload が、js/main.js からたどれるモジュールと一致するか
+     （漏れると、そのモジュールは import をたどるまで読み込まれない。余分だと使わないファイルを読む）
 """
 import base64
 import hashlib
@@ -40,6 +42,23 @@ def sri(path):
     return 'sha384-' + base64.b64encode(hashlib.sha384(path.read_bytes()).digest()).decode()
 
 
+IMPORT_RE = re.compile(r"""^\s*(?:import\s+(?:[^'";]*?\sfrom\s+)?|export\s+[^'";]*?\sfrom\s+)['"](\.{1,2}/[^'"]+)['"]""", re.M)
+
+
+def page_modules(entry='js/main.js'):
+    """entry から静的な import をたどって、画面が読み込むモジュールを返す（リポジトリ直下からの相対パス）"""
+    seen, stack = set(), [entry]
+    while stack:
+        f = stack.pop()
+        if f in seen:
+            continue
+        seen.add(f)
+        base = (ROOT / f).parent
+        for spec in IMPORT_RE.findall((ROOT / f).read_text(encoding='utf-8')):
+            stack.append((base / spec).resolve().relative_to(ROOT).as_posix())
+    return seen
+
+
 def git(*args):
     return subprocess.run(['git', *args], cwd=ROOT, capture_output=True, text=True, encoding='utf-8')
 
@@ -66,6 +85,16 @@ def main():
         elif sri(ROOT / src) != want:
             errors.append(f'{src} の integrity が中身と一致しません')
 
+    # modulepreload（並行して先読みするモジュール）が、main.js からたどれるモジュールと一致するか
+    preloads = re.findall(r'<link rel="modulepreload" href="([^"]+)"', html)
+    modules = page_modules()
+    for f in sorted(modules - set(preloads)):
+        errors.append(f'{f} が fx-dashboard.html の modulepreload にありません')
+    for f in sorted(set(preloads) - modules):
+        errors.append(f'fx-dashboard.html の modulepreload の {f} は画面が読み込みません')
+    if len(preloads) != len(set(preloads)):
+        errors.append('fx-dashboard.html の modulepreload に重複があります')
+
     base = sys.argv[1] if len(sys.argv) > 1 else ''
     if base and set(base) != {'0'}:
         diff = git('diff', '--name-only', base)  # 作業ツリーと比べる（CI では HEAD と同じ。手元ではコミット前の変更も見る）
@@ -79,7 +108,7 @@ def main():
                 errors.append(f'画面のファイルが変わったのに VERSION が {version} のままです（{", ".join(changed)}）')
             print(f'版: {old_version} → {version}、変わった画面のファイル: {len(changed)} 件')
 
-    print(f'SHELL: {len(shell)} 件、VERSION: {version}')
+    print(f'SHELL: {len(shell)} 件、VERSION: {version}、modulepreload: {len(preloads)} 件')
     for e in errors:
         print(f'✗ {e}')
     if errors:
