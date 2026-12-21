@@ -42,7 +42,7 @@ js/                        JavaScript（ES モジュール）
   pairs.js                 通貨ペアとクロスレート
   state.js                 画面全体の状態
   alert-core.js            アラート判定・通貨ペア・レートの取得（直近 2 営業日、タイムアウト付き）・IndexedDB の保存先（画面と SW で共有。import / export なし）
-  sw-core.js               SW のキャッシュ判定（キーの正規化・近い期間の選択・件数の制限。SW とテストで共有。import / export なし）
+  sw-core.js               SW のキャッシュ判定（キーの正規化・近い期間の選択・件数の制限・保存の順番。SW とテストで共有。import / export なし）
   bg-sync.js               ページを閉じている間の確認の画面側（写しの保存・発動記録の取り込み・登録）
   indicators.js            移動平均・ボリンジャーバンド・RSI
   schedule.js              ECB の公表時刻の判定（自動更新の間引き）

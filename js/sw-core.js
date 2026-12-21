@@ -68,5 +68,22 @@
     });
   }
 
-  globalThis.fxSwCore = { RANGE_PATH, shellKey, pickClosestRange, keysToTrim, raceWithFallback };
+  // 同じ URL の取得が重なったとき、先に始めた取得の遅い応答で、後に始めた取得の保存分を上書きしないようにする。
+  // start() で取得の番号をもらい、保存の直前に claim(url, 番号) が true のときだけ保存する。
+  // 比べるのは保存した番号なので、後の取得が失敗したときは先の取得の応答を保存できる
+  function createWriteOrder() {
+    let last = 0;
+    /** @type {Map<string, number>} */
+    const written = new Map();
+    return {
+      start: () => ++last,
+      claim: (/** @type {string} */ key, /** @type {number} */ id) => {
+        if ((written.get(key) ?? 0) > id) return false;
+        written.set(key, id);
+        return true;
+      },
+    };
+  }
+
+  globalThis.fxSwCore = { RANGE_PATH, shellKey, pickClosestRange, keysToTrim, raceWithFallback, createWriteOrder };
 })();

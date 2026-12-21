@@ -4,7 +4,7 @@
 //   1 ファイルずつ裏で入れ替えると新旧のモジュールが混ざって動かなくなるため。
 //   → 画面のファイルを変えたら、必ず VERSION を上げる（上げないと利用者に届かない）
 // ・レートとニュースの API: ネット優先。つながらなければ前回取得したデータを返す
-const VERSION = 'v47';
+const VERSION = 'v48';
 // アラートの判定・レートの取得・保存先（画面と共有）。globalThis.fxAlertCore に入る
 // キャッシュの判定（テストと共有）。globalThis.fxSwCore に入る
 importScripts('./js/alert-core.js', './js/sw-core.js');
@@ -149,13 +149,15 @@ const DATA_LIMITS = {
 // この時間で応答がなければ、前回のデータがある場合はそれを返す（電波が弱く応答が来ないとき向け）。
 // 画面側のタイムアウト（ニュース 8 秒・レート 15 秒）より短くして、画面が諦める前に返せるようにする
 const DATA_TIMEOUT = 5000;
+const dataWrites = fxSwCore.createWriteOrder(); // 遅れて届いた古い応答で、新しいキャッシュを上書きしないため
 
 /** @param {FetchEvent} e */
 async function networkFirst(e) {
   const req = e.request;
   const cache = await caches.open(DATA_CACHE);
+  const id = dataWrites.start();
   const network = fetch(req).then(async res => {
-    if (res.ok) { await cache.put(req, res.clone()); await trimCache(cache); }
+    if (res.ok && dataWrites.claim(req.url, id)) { await cache.put(req, res.clone()); await trimCache(cache); }
     return res;
   });
   // 先にキャッシュを返しても、通信は最後まで続けてキャッシュを新しくする

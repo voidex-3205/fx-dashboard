@@ -1,7 +1,7 @@
 // 単体テスト：SW のキャッシュ判定（sw-core）
 import { describe, test, eq, ok } from '../harness.js';
 import '../../js/sw-core.js'; // globalThis.fxSwCore（SW と共有）
-const { shellKey, pickClosestRange, keysToTrim, raceWithFallback } = globalThis.fxSwCore;
+const { shellKey, pickClosestRange, keysToTrim, raceWithFallback, createWriteOrder } = globalThis.fxSwCore;
 
 describe('sw-core（SW のキャッシュ判定）', () => {
   const BASE = 'https://example.com/fx/fx-sw.js';
@@ -36,6 +36,26 @@ describe('sw-core（SW のキャッシュ判定）', () => {
   });
   test('keysToTrim は、上限のないグループを消さない', () =>
     eq(keysToTrim(['x:1', 'x:2', 'r:1', 'r:2'], { r: 1 }, groupOf), ['r:1']));
+});
+
+describe('sw-core（取得が重なったときの保存）', () => {
+  test('後に始めた取得を保存したら、先に始めた取得は保存しない', () => {
+    const w = createWriteOrder(), a = w.start(), b = w.start();
+    eq([w.claim('u', b), w.claim('u', a)], [true, false]);
+  });
+  test('始めた順に届けば、どちらも保存する', () => {
+    const w = createWriteOrder(), a = w.start(), b = w.start();
+    eq([w.claim('u', a), w.claim('u', b)], [true, true]);
+  });
+  test('後の取得が失敗して保存されなければ、先の取得を保存する', () => {
+    const w = createWriteOrder(), a = w.start();
+    w.start();
+    eq(w.claim('u', a), true);
+  });
+  test('別の URL の保存には影響しない', () => {
+    const w = createWriteOrder(), a = w.start(), b = w.start();
+    eq([w.claim('u1', b), w.claim('u2', a)], [true, true]);
+  });
 });
 
 describe('sw-core（通信が遅いときのキャッシュ）', () => {
