@@ -3,7 +3,7 @@
 // e2e.spec.mjs が表示と取得を、このファイルが利用者の操作を受け持つ。準備は e2e-fixtures.mjs
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
-import { LAST_DATE, YEN, money, useMockApis, open } from './e2e-fixtures.mjs';
+import { CORS, LAST_DATE, YEN, frankfurter, money, useMockApis, open } from './e2e-fixtures.mjs';
 
 useMockApis();
 
@@ -124,6 +124,43 @@ test('前日比アラートの発動と発動履歴の消去', async ({ page }) 
   await page.click('#history-clear');
   await expect(page.locator('#alert-history li')).toHaveText('まだ発動していません。');
   await expect(page.locator('#history-clear')).toBeDisabled();
+});
+
+// ページを開いたまま SW の定期確認が発動したとき。SW の代わりに、SW が残す記録を IndexedDB に入れる
+test('SW が発動させたアラートを、画面でもう一度発動させない', async ({ page, context }) => {
+  const alert = { id: 1, op: '>=', status: 'waiting', hitDate: null, hitRate: null, pair: 'USD/JPY', target: 200 };
+  await open(page, '', withStored({ alerts: [alert] }));
+  const history = page.locator('#alert-history li');
+  const putEvent = event => page.evaluate(e => globalThis.fxAlertCore.withStore('fx-bg', 'readwrite', s => { s.put([e], 'events'); }), event);
+  const events = () => page.evaluate(() => globalThis.fxAlertCore.withStore('fx-bg', 'readonly', s => { const r = s.get('events'); return () => r.result ?? null; }));
+  const comeBack = () => page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  const event = { id: 1, date: LAST_DATE, rate: 210, text: 'SW の発動', at: Date.parse('2026-12-09T00:30:00Z') };
+
+  // SW の発動の後に、画面も条件を満たすレート（1 USD = 210 円）を取る
+  await putEvent(event);
+  await context.route(/^https:\/\/api\.frankfurter\.dev\/v1\/.*base=JPY/, route => {
+    const body = frankfurter(new URL(route.request().url()));
+    body.rates[LAST_DATE].USD = 1 / 210;
+    return route.fulfill({ json: body, headers: CORS });
+  });
+  await page.click('#reload-rates');
+  await expect(page.locator('#alert-list td[data-label="状態"]')).toHaveText(`達成 ${LAST_DATE}（210.00）`);
+  await comeBack();
+  await expect.poll(events, { message: 'SW の記録を取り込む' }).toBeNull();
+  await expect(history, '発動履歴は SW の 1 件だけ').toHaveCount(1);
+  await expect(history).toContainText('SW の発動');
+
+  // 適用済みの発動の記録が後から届いても、履歴に足さない
+  await putEvent(event);
+  await comeBack();
+  await expect.poll(events).toBeNull();
+  await expect(history, '同じ発動は足さない').toHaveCount(1);
+
+  // 発動のあとに削除されたアラートの記録は、これまでどおり履歴に残す
+  await putEvent({ ...event, id: 99, text: '削除済みの発動' });
+  await comeBack();
+  await expect(history, '削除済みのアラートの発動は残す').toHaveCount(2);
+  await expect(history.first()).toContainText('削除済みの発動');
 });
 
 test('達成したアラートの再設定', async ({ page }) => {

@@ -32,14 +32,15 @@ function recordHits(entries) {
 }
 
 // ページを閉じている間に SW が発動させた分を取り込む（通知は SW が出し済み）。
+// 画面で既に発動させた分は履歴に足さない（発動のあとに削除されたアラートの分は載せる）。
 // 取り込んだ後は、今のアラートを写しに書き直す。
 // renderAlerts: 取り込んだときに一覧を描き直す関数（alerts.js を import すると循環するので、main.js から渡す）
 /** @param {() => void} renderAlerts */
 export async function applyBackgroundHits(renderAlerts) {
   /** @type {(AlertHit & { at: number })[]} */
-  const events = await takeBackgroundHits();
+  const taken = await takeBackgroundHits();
+  const events = taken.filter(e => applyHits(state.alerts, [e]) > 0 || !state.alerts.some(a => a.id === e.id));
   if (events.length) {
-    applyHits(state.alerts, events);
     store.set('alerts', state.alerts);
     recordHits(events.map(e => ({ at: e.at, text: `${e.text}（ページを閉じている間に確認）` })).sort((a, b) => b.at - a.at));
     renderAlerts();
