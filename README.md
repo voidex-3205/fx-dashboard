@@ -53,7 +53,7 @@ js/                        JavaScript（ES モジュール）
   compare-picks.js         比較チャートで比べる通貨の選択欄と線の色
   converter.js             通貨換算（一覧に出す通貨・コピー）と、通貨の選択欄（換算・ウォッチリストで共通）
   alert-hits.js            アラートの判定・保存・通知と通知の設定・発動履歴・ページを閉じている間の確認の取り込み
-                           （一覧を描き直す renderAlerts は main.js から applyBackgroundHits に渡す）
+                           （一覧を描き直す renderAlerts は、呼び出し側から checkAlerts・applyBackgroundHits に渡す）
   chart.js / rates.js / watch.js / alerts.js / news.js / hash.js / settings.js / pwa.js
                            各セクションの処理（rates.js はレート一覧と取得、alerts.js は登録フォーム・編集・一覧の表）
 tests/                     テスト（ブラウザで実行）
@@ -86,7 +86,7 @@ DOM や通信に依存しない関数は `config.js`・`util.js`・`pairs.js`・
 
 1. Service Worker は localStorage を読めないので、画面はアラートを保存するたびに写しを IndexedDB（`fx-bg`）に書く
 2. `periodicsync` を受けた Service Worker は、写しのアラートを判定し、発動したら通知して、写しの状態と発動記録（`events`）を更新する
-3. 画面は開いたとき・タブに戻ったときに発動記録を取り込み、アラートの状態と発動履歴に反映する（同じアラートを二度知らせない）
+3. 画面は開いたとき・タブに戻ったとき・レートを取得したときに発動記録を取り込み、アラートの状態と発動履歴に反映する。取り込み・画面の判定・写しの更新は 1 つのトランザクションで行い、その後で通知するので、Service Worker の判定と重なっても同じアラートを二度知らせない
 4. 通知の設定（通知しない時間帯・まとめて通知）も、変更のたびに写し（`notify`）を書く。時間帯の中に発動したものは通知せず、記録だけ残す
 
 判定の処理は `js/alert-core.js` にまとめ、画面（ES モジュール）と Service Worker（`importScripts`）の両方から読み込む。

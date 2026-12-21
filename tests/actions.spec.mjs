@@ -163,6 +163,52 @@ test('SW が発動させたアラートを、画面でもう一度発動させ�
   await expect(history.first()).toContainText('削除済みの発動');
 });
 
+// 画面が SW の記録を取り込んだ直後に、SW の判定（fx-sw.js の recordBackgroundHits と同じ処理）を割り込ませる
+test('画面と SW の判定が重なっても、通知は 1 回だけ', async ({ page, context }) => {
+  const alert = { id: 1, op: '>=', status: 'waiting', hitDate: null, hitRate: null, pair: 'USD/JPY', target: 200 };
+  const seed = withStored({ alerts: [alert] });
+  await open(page, '', { setup: async p => {
+    await seed.setup(p);
+    await p.addInitScript(() => {
+      globalThis.notified = [];
+      globalThis.Notification = class { static permission = 'granted'; constructor(_, o) { globalThis.notified.push(`画面: ${o.body}`); } };
+    });
+  } });
+  await context.route(/^https:\/\/api\.frankfurter\.dev\/v1\/.*base=JPY/, route => {
+    const body = frankfurter(new URL(route.request().url()));
+    body.rates[LAST_DATE].USD = 1 / 210;
+    return route.fulfill({ json: body, headers: CORS });
+  });
+  await page.evaluate(({ date }) => {
+    const { withStore, evaluateAlerts, applyHits } = globalThis.fxAlertCore;
+    const rates = { date, last: { JPY: 1, USD: 1 / 210 }, prev: { JPY: 1, USD: 1 / 150 } };
+    const swCheck = () => withStore('fx-bg', 'readwrite', s => {
+      const r = s.get('alerts');
+      r.onsuccess = () => {
+        const hits = evaluateAlerts(r.result, rates);
+        if (!hits.length) return;
+        applyHits(r.result, hits);
+        s.put(r.result, 'alerts');
+        s.put(hits.map(h => ({ ...h, at: Date.now() })), 'events');
+        globalThis.notified.push(...hits.map(h => `SW: ${h.text}`));
+      };
+    });
+    const del = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function (key) {
+      const req = del.call(this, key);
+      if (key === 'events' && !globalThis.swDone) globalThis.swDone = swCheck();
+      return req;
+    };
+  }, { date: LAST_DATE });
+  await page.click('#reload-rates');
+  await expect(page.locator('#alert-list td[data-label="状態"]')).toHaveText(`達成 ${LAST_DATE}（210.00）`);
+  await page.evaluate(() => globalThis.swDone);
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  await expect.poll(() => page.evaluate(() => globalThis.fxAlertCore.withStore('fx-bg', 'readonly', s => { const r = s.get('events'); return () => r.result ?? null; }))).toBeNull();
+  expect(await page.evaluate(() => globalThis.notified), '通知は画面か SW のどちらか 1 回').toHaveLength(1);
+  await expect(page.locator('#alert-history li')).toHaveCount(1);
+});
+
 test('達成したアラートの再設定', async ({ page }) => {
   const hit = { op: '>=', status: 'hit', hitDate: '2026-12-01', pair: 'USD/JPY' };
   await open(page, '', withStored({ alerts: [

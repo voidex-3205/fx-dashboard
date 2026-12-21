@@ -6,22 +6,32 @@ import './alert-core.js';
 const { BG_DB, BG_TAG, withStore } = globalThis.fxAlertCore;
 const MIN_INTERVAL = 12 * 60 * 60 * 1000; // ECB のレートは 1 日 1 回なので、これより短くしても意味がない
 
+const plain = (/** @type {any} */ v) => JSON.parse(JSON.stringify(v));
+
 // db: テストでは別の名前を渡し、本物の保存先を汚さない
 export function bgStore(db = BG_DB) {
   return {
     put: (/** @type {string} */ key, /** @type {any} */ value) => withStore(db, 'readwrite', (/** @type {IDBObjectStore} */ s) => { s.put(value, key); }),
     get: (/** @type {string} */ key) => withStore(db, 'readonly', (/** @type {IDBObjectStore} */ s) => { const r = s.get(key); return () => r.result; }),
-    // 読んで消す（同じトランザクションなので、間に SW が書いた分を取りこぼさない）
-    take: (/** @type {string} */ key) => withStore(db, 'readwrite', (/** @type {IDBObjectStore} */ s) => { const r = s.get(key); s.delete(key); return () => r.result; }),
+    // アラートの写しを書く。中身は書く順番が来てから getAlerts() で読む（先に待っていた settle の結果を、古い内容で上書きしないように）
+    mirror: (/** @type {() => FxAlert[]} */ getAlerts) => withStore(db, 'readwrite', (/** @type {IDBObjectStore} */ s) => {
+      s.get('alerts').onsuccess = () => { s.put(plain(getAlerts()), 'alerts'); };
+    }),
+    // SW の発動記録を読んで消し、decide（記録を受け取り、判定した後のアラートを返す。同期）の結果を写しに書く。
+    // 1 つのトランザクションなので、間に SW の判定は入らない
+    settle: (/** @type {(events: any[]) => FxAlert[]} */ decide) => withStore(db, 'readwrite', (/** @type {IDBObjectStore} */ s) => {
+      const r = s.get('events');
+      r.onsuccess = () => { s.delete('events'); s.put(plain(decide(r.result || [])), 'alerts'); };
+    }),
   };
 }
 
 const store = bgStore();
 
 // アラートの写しを SW 用に書く（失敗しても画面の動作には影響させない）
-/** @param {FxAlert[]} alerts */
-export async function mirrorAlerts(alerts) {
-  try { await store.put('alerts', JSON.parse(JSON.stringify(alerts))); } catch {}
+/** @param {() => FxAlert[]} getAlerts */
+export async function mirrorAlerts(getAlerts) {
+  try { await store.mirror(getAlerts); } catch {}
 }
 
 // 通知の設定の写しを SW 用に書く
@@ -30,9 +40,14 @@ export async function mirrorNotify(prefs) {
   try { await store.put('notify', { ...prefs }); } catch {}
 }
 
-// SW がページを閉じている間に発動させた記録を受け取る（受け取った分は消える）
-export async function takeBackgroundHits() {
-  try { return (await store.take('events')) || []; } catch { return []; }
+// SW が発動させた記録を受け取り（受け取った分は消える）、画面の判定の結果を写しに書く。
+// IndexedDB が使えないときも、記録なしで decide を 1 回だけ呼ぶ（画面の判定は続ける）
+/** @param {(events: (AlertHit & { at: number })[]) => FxAlert[]} decide */
+export async function settleAlerts(decide) {
+  let called = false;
+  try {
+    await store.settle(events => { called = true; return decide(events); });
+  } catch { if (!called) decide([]); }
 }
 
 // 定期確認の登録・解除をして、状態を返す

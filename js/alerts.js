@@ -133,8 +133,8 @@ export function addAlert() {
     }
     msg.textContent = '';
     commitAlert({ id: nextAlertId(state.alerts), type: 'pct', pair, dir, pct: target, lastHit: null, hitRate: null, hitChg: null });
-    checkAlerts(); // 今日の値動きがすでに条件を満たしていれば、その場で知らせる
     saveAlerts(); renderAlerts();
+    checkAlerts(renderAlerts); // 今日の値動きがすでに条件を満たしていれば、その場で知らせる
     return;
   }
   if (isNaN(target) || target <= 0) { msg.textContent = '目標レートを正の数値で入力してください'; return; }

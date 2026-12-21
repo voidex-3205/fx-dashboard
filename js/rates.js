@@ -8,7 +8,7 @@ import { syncUI, loadChart } from './chart.js';
 import { buildComparePicks } from './compare-picks.js';
 import { fillWatchSelects, renderWatch } from './watch.js';
 import { renderAlerts, prefillAlertTarget, markCards } from './alerts.js';
-import { checkAlerts, applyBackgroundHits } from './alert-hits.js';
+import { checkAlerts } from './alert-hits.js';
 import { fillConvSelects } from './converter.js';
 
 /* ---------- レート一覧 ---------- */
@@ -87,16 +87,13 @@ export async function loadRates() {
   try {
     // 直近 2 営業日を全通貨まとめて base=JPY で取得（SW のバックグラウンド確認と同じ処理）
     const rates = await globalThis.fxAlertCore.fetchLatestRates(API);
-    // 開いている間に SW が発動させた分を先に取り込む（同じアラートを画面でもう一度知らせないように）
-    await applyBackgroundHits(renderAlerts);
     if (req !== ratesReq) return; // 後から始めた取得がある
     state.ratesSaved = false;
     showRates(rates);
-    checkAlerts();
-    renderAlerts();
     state.last.rates = Date.now();
     store.set('rates', { at: state.last.rates, rates });
     $('rates-stamp').textContent = `最終取得 ${hhmm(state.last.rates)}`;
+    await checkAlerts(renderAlerts);
   } catch (e) {
     if (req !== ratesReq) return;
     // 既に表示中のレートがあれば残し、取得時刻の横にエラーだけ出す

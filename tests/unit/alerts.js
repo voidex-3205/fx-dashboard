@@ -129,14 +129,30 @@ describe('alert-core（通知の出し方）', () => {
 describe('bg-sync（IndexedDB の保存先）', () => {
   const db = 'fx-bg-test';
   const drop = () => new Promise(r => { const q = indexedDB.deleteDatabase(db); q.onsuccess = q.onerror = q.onblocked = r; });
-  test('put / get / take（take は読んだ後に消す）', async () => {
+  test('put / get / settle（settle は記録を渡して消し、結果を写しに書く）', async () => {
     await drop();
     const s = bgStore(db);
     eq(await s.get('events'), undefined);
     await s.put('events', [{ id: 1, text: 'a' }]);
     eq(await s.get('events'), [{ id: 1, text: 'a' }]);
-    eq(await s.take('events'), [{ id: 1, text: 'a' }]);
+    let got;
+    await s.settle(events => { got = events; return [{ id: 1, status: 'hit' }]; });
+    eq(got, [{ id: 1, text: 'a' }]);
     eq(await s.get('events'), undefined);
+    eq(await s.get('alerts'), [{ id: 1, status: 'hit' }]);
+    await s.settle(events => { got = events; return []; });
+    eq(got, [], '記録がなければ空の配列');
+    await drop();
+  });
+  test('mirror は、先に待っていた settle の結果を古い内容で上書きしない', async () => {
+    await drop();
+    const s = bgStore(db);
+    let alerts = [{ id: 1, status: 'waiting' }];
+    await Promise.all([
+      s.settle(() => alerts = [{ id: 1, status: 'hit' }]),
+      s.mirror(() => alerts),
+    ]);
+    eq(await s.get('alerts'), [{ id: 1, status: 'hit' }]);
     await drop();
   });
 });
