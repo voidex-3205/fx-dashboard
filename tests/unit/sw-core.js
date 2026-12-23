@@ -39,22 +39,48 @@ describe('sw-core（SW のキャッシュ判定）', () => {
 });
 
 describe('sw-core（取得が重なったときの保存）', () => {
-  test('後に始めた取得を保存したら、先に始めた取得は保存しない', () => {
-    const w = createWriteOrder(), a = w.start(), b = w.start();
-    eq([w.claim('u', b), w.claim('u', a)], [true, false]);
+  // 保存した順に log へ入れる。fail なら保存に失敗する
+  const setup = () => {
+    const w = createWriteOrder(), log = [];
+    const save = (key, id, { ms = 0, fail = false } = {}) => w.save(key, id, async () => {
+      await new Promise(r => setTimeout(r, ms));
+      if (fail) throw new Error('容量不足');
+      log.push(`${key}${id}`);
+    });
+    return { w, log, save };
+  };
+  test('後に始めた取得を保存したら、先に始めた取得は保存しない', async () => {
+    const { w, log, save } = setup(), a = w.start(), b = w.start();
+    eq([await save('u', b), await save('u', a)], [true, false]);
+    eq(log, ['u2']);
   });
-  test('始めた順に届けば、どちらも保存する', () => {
-    const w = createWriteOrder(), a = w.start(), b = w.start();
-    eq([w.claim('u', a), w.claim('u', b)], [true, true]);
+  test('始めた順に届けば、どちらも保存する', async () => {
+    const { w, log, save } = setup(), a = w.start(), b = w.start();
+    eq([await save('u', a), await save('u', b)], [true, true]);
+    eq(log, ['u1', 'u2']);
   });
-  test('後の取得が失敗して保存されなければ、先の取得を保存する', () => {
-    const w = createWriteOrder(), a = w.start();
+  test('後の取得が失敗して保存されなければ、先の取得を保存する', async () => {
+    const { w, save } = setup(), a = w.start();
     w.start();
-    eq(w.claim('u', a), true);
+    eq(await save('u', a), true);
   });
-  test('別の URL の保存には影響しない', () => {
-    const w = createWriteOrder(), a = w.start(), b = w.start();
-    eq([w.claim('u1', b), w.claim('u2', a)], [true, true]);
+  test('後の取得の保存に失敗したら例外を返し、先の取得を保存する', async () => {
+    const { w, log, save } = setup(), a = w.start(), b = w.start();
+    let msg = '';
+    const failed = save('u', b, { ms: 10, fail: true }).catch(e => { msg = e.message; });
+    eq(await save('u', a), true, '保存の途中に届いても、失敗を待ってから保存する');
+    await failed;
+    eq(msg, '容量不足');
+    eq(log, ['u1']);
+  });
+  test('後の取得の保存に時間がかかっても、先の取得で上書きしない', async () => {
+    const { w, log, save } = setup(), a = w.start(), b = w.start();
+    eq(await Promise.all([save('u', b, { ms: 10 }), save('u', a)]), [true, false]);
+    eq(log, ['u2']);
+  });
+  test('別の URL の保存には影響しない', async () => {
+    const { w, save } = setup(), a = w.start(), b = w.start();
+    eq([await save('u', b), await save('v', a)], [true, true]);
   });
 });
 
