@@ -17,7 +17,7 @@
     "chart.js": "4.6.3",
     "chartjs-plugin-zoom": "3.0.2",
     "eslint": "10.17.0",
-    "globals": "17.15.0",
+    "globals": "17.15.1",
     "playwright": "1.66.0",
     "typescript": "7.0.2"
   }
